@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cat vs Dog Classifier</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            padding-top: 2rem;
+            background-color: #f8f9fa;
+        }
+        .prediction-container {
+            display: none;
+            margin-top: 2rem;
+        }
+        .upload-container {
+            background-color: white;
+            border-radius: 10px;
+            padding: 2rem;
+            box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+        }
+        .img-preview {
+            max-height: 300px;
+            margin-top: 1rem;
+        }
+        .progress {
+            margin-top: 1rem;
+            height: 25px;
+        }
+        .progress-bar {
+            transition: width 0.5s ease;
+        }
+        #drop-area {
+            border: 2px dashed #ccc;
+            border-radius: 8px;
+            padding: 3rem;
+            text-align: center;
+            margin-bottom: 1rem;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        #drop-area.highlight {
+            border-color: #007bff;
+            background-color: rgba(0, 123, 255, 0.1);
+        }
+        #file-input {
+            display: none;
+        }
+        .loading-spinner {
+            display: none;
+            margin: 2rem auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-8">
+                <div class="upload-container">
+                    <h1 class="text-center mb-4">Cat vs Dog Classifier</h1>
+                    
+                    <div id="drop-area" onclick="document.getElementById('file-input').click();">
+                        <p class="mb-0">Drag & drop your image here or click to select</p>
+                        <small class="text-muted">(JPG, JPEG, PNG files only)</small>
+                    </div>
+                    
+                    <form id="upload-form">
+                        <input type="file" id="file-input" name="file" accept=".jpg, .jpeg, .png">
+                        <div class="d-grid">
+                            <button id="upload-btn" type="submit" class="btn btn-primary">Classify Image</button>
+                        </div>
+                    </form>
+
+                    <div class="text-center loading-spinner">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mt-2">Processing image...</p>
+                    </div>
+                    
+                    <div id="prediction-container" class="prediction-container">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <img id="preview-image" class="img-fluid img-preview rounded">
+                            </div>
+                            <div class="col-md-6">
+                                <div class="card">
+                                    <div class="card-body">
+                                        <h5 class="card-title">Prediction</h5>
+                                        <p class="card-text">This image is a: <strong id="result-label"></strong></p>
+                                        <p class="card-text">Confidence: <span id="confidence-score"></span>%</p>
+                                        <div class="progress">
+                                            <div id="confidence-bar" class="progress-bar" role="progressbar" style="width: 0%"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const dropArea = document.getElementById('drop-area');
+        const fileInput = document.getElementById('file-input');
+        const uploadForm = document.getElementById('upload-form');
+        const uploadBtn = document.getElementById('upload-btn');
+        const loadingSpinner = document.querySelector('.loading-spinner');
+        const predictionContainer = document.getElementById('prediction-container');
+        const previewImage = document.getElementById('preview-image');
+        const resultLabel = document.getElementById('result-label');
+        const confidenceScore = document.getElementById('confidence-score');
+        const confidenceBar = document.getElementById('confidence-bar');
+
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropArea.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropArea.addEventListener(eventName, highlight, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropArea.addEventListener(eventName, unhighlight, false);
+        });
+
+        function highlight() {
+            dropArea.classList.add('highlight');
+        }
+
+        function unhighlight() {
+            dropArea.classList.remove('highlight');
+        }
+
+        
+        dropArea.addEventListener('drop', handleDrop, false);
+
+        function handleDrop(e) {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            fileInput.files = files;
+            handleFiles(files);
+        }
+
+        fileInput.addEventListener('change', function() {
+            handleFiles(this.files);
+        });
+
+        function handleFiles(files) {
+            if (files.length > 0) {
+                const file = files[0];
+                
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    previewImage.src = e.target.result;
+                }
+                reader.readAsDataURL(file);
+                
+                uploadBtn.disabled = false;
+            }
+        }
+
+        uploadForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            const fileField = document.querySelector('input[type="file"]');
+            
+            if (fileField.files.length === 0) {
+                alert('Please select an image first');
+                return;
+            }
+            
+            formData.append('file', fileField.files[0]);
+            
+            loadingSpinner.style.display = 'block';
+            predictionContainer.style.display = 'none';
+            uploadBtn.disabled = true;
+            
+            fetch('/predict', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                loadingSpinner.style.display = 'none';
+                uploadBtn.disabled = false;
+                
+                if (data.error) {
+                    alert(data.error);
+                    return;
+                }
+                
+                predictionContainer.style.display = 'block';
+                
+                resultLabel.textContent = data.result;
+                confidenceScore.textContent = data.confidence;
+                confidenceBar.style.width = data.confidence + '%';
+                
+                if (data.confidence > 80) {
+                    confidenceBar.className = 'progress-bar bg-success';
+                } else if (data.confidence > 60) {
+                    confidenceBar.className = 'progress-bar bg-info';
+                } else if (data.confidence > 40) {
+                    confidenceBar.className = 'progress-bar bg-warning';
+                } else {
+                    confidenceBar.className = 'progress-bar bg-danger';
+                }
+            })
+            .catch(error => {
+                loadingSpinner.style.display = 'none';
+                uploadBtn.disabled = false;
+                alert('Error: ' + error);
+            });
+        });
+    </script>
+</body>
+</html>
